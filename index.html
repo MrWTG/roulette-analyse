@@ -1,0 +1,1373 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Roulette Kessel-Analyse</title>
+    <style>
+        :root {
+            --bg-dark: #111827;
+            --bg-card: #1f2937;
+            --bg-light: #e5e7eb;
+            --text-light: #f9fafb;
+            --text-dark: #111827;
+            --text-muted: #9ca3af;
+            --green: #10b981;
+            --green-dark: #059669;
+            --red: #ef4444;
+            --red-dark: #b91c1c;
+            --yellow: #facc15;
+            --border-subtle: rgba(255, 255, 255, 0.12);
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        html, body {
+            background-color: var(--bg-dark);
+            color: var(--text-light);
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            line-height: 1.3;
+            overflow-x: hidden;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: manipulation;
+        }
+
+        /* 1. HAUPTCONTAINER: Exakt 100dvh ohne Scrollen */
+        #main-view {
+            height: 100vh;
+            height: 100dvh;
+            width: 100%;
+            max-width: 480px;
+            margin: 0 auto;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            padding: 10px 12px;
+            overflow: hidden;
+            gap: 8px;
+        }
+
+        /* HEADER: L (Grün) und R (Rot) */
+        .header {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            flex-shrink: 0;
+        }
+
+        .dir-btn {
+            height: 52px;
+            border-radius: 14px;
+            font-size: 1.25rem;
+            font-weight: 800;
+            letter-spacing: 0.04em;
+            border: 2px solid var(--border-subtle);
+            background-color: var(--bg-card);
+            color: var(--text-muted);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            cursor: pointer;
+            transition: transform 0.12s ease, opacity 0.15s ease, box-shadow 0.15s ease;
+            opacity: 0.45;
+        }
+
+        .dir-btn:active {
+            transform: scale(0.96);
+        }
+
+        .dir-btn.active-L {
+            background: linear-gradient(135deg, var(--green-dark), var(--green));
+            color: #ffffff;
+            border-color: #6ee7b7;
+            box-shadow: 0 0 18px rgba(16, 185, 129, 0.6);
+            opacity: 1;
+        }
+
+        .dir-btn.active-R {
+            background: linear-gradient(135deg, var(--red-dark), var(--red));
+            color: #ffffff;
+            border-color: #fca5a5;
+            box-shadow: 0 0 18px rgba(239, 68, 68, 0.6);
+            opacity: 1;
+        }
+
+        .dir-count {
+            font-size: 0.72rem;
+            font-weight: 700;
+            padding: 2px 6px;
+            border-radius: 8px;
+            background: rgba(0, 0, 0, 0.28);
+        }
+
+        /* 2. ROULETTE-RAD (Mitte) */
+        .wheel-container {
+            flex: 1;
+            min-height: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+        }
+
+        .wheel-wrapper {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        #roulette-svg {
+            max-width: 100%;
+            max-height: 100%;
+            width: auto;
+            height: auto;
+            aspect-ratio: 1 / 1;
+            display: block;
+            filter: drop-shadow(0 8px 20px rgba(0, 0, 0, 0.55));
+        }
+
+        .wheel-slice {
+            cursor: pointer;
+            transition: opacity 0.1s ease;
+        }
+
+        .wheel-slice:active {
+            opacity: 0.7;
+        }
+
+        .wheel-slice.selected-kn3 {
+            stroke: var(--yellow) !important;
+            stroke-width: 2.4 !important;
+            filter: brightness(1.3);
+        }
+
+        /* Zentrales Display im Inneren des Kessels */
+        .center-display {
+            position: absolute;
+            inset: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            pointer-events: none;
+            text-align: center;
+        }
+
+        .center-badge {
+            font-size: 0.68rem;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            padding: 2px 8px;
+            border-radius: 999px;
+            margin-bottom: 4px;
+        }
+
+        .center-badge.badge-L {
+            background: rgba(16, 185, 129, 0.22);
+            color: #6ee7b7;
+            border: 1px solid rgba(16, 185, 129, 0.45);
+        }
+
+        .center-badge.badge-R {
+            background: rgba(239, 68, 68, 0.22);
+            color: #fca5a5;
+            border: 1px solid rgba(239, 68, 68, 0.45);
+        }
+
+        .center-mode {
+            font-size: clamp(2.1rem, 8vw, 3rem);
+            font-weight: 900;
+            letter-spacing: -0.02em;
+            color: #ffffff;
+            text-shadow: 0 2px 10px rgba(0, 0, 0, 0.85);
+            line-height: 1;
+        }
+
+        .center-mode.mode-zf {
+            color: var(--yellow);
+        }
+
+        .center-kn3-info {
+            margin-top: 6px;
+            font-size: 0.78rem;
+            font-weight: 800;
+            color: var(--yellow);
+            background: rgba(0, 0, 0, 0.55);
+            border: 1px solid rgba(250, 204, 21, 0.5);
+            padding: 2px 9px;
+            border-radius: 999px;
+            display: none;
+        }
+
+        .center-kn3-info.visible {
+            display: inline-block;
+        }
+
+        /* 3. SETZTIPPS-FELD & 4. PROGNOSE-BOX (Hellgrau #e5e7eb, dunkle Schrift #111827) */
+        .bottom-stack {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            flex-shrink: 0;
+        }
+
+        .light-box {
+            background-color: var(--bg-light);
+            color: var(--text-dark);
+            border-radius: 14px;
+            padding: 8px 12px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+        }
+
+        .bet-tips-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 4px;
+        }
+
+        .bet-tips-title {
+            font-size: 0.68rem;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: #4b5563;
+        }
+
+        .bet-tips-coverage {
+            font-size: 0.7rem;
+            font-weight: 800;
+            color: #065f46;
+            background: #d1fae5;
+            padding: 1px 6px;
+            border-radius: 6px;
+            display: none;
+        }
+
+        .bet-tips-coverage.visible {
+            display: inline-block;
+        }
+
+        .bet-tips-content {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 5px;
+            min-height: 24px;
+        }
+
+        .bet-tips-placeholder {
+            font-size: 0.76rem;
+            font-weight: 600;
+            color: #6b7280;
+        }
+
+        .bet-chip {
+            font-size: 0.76rem;
+            font-weight: 800;
+            color: #111827;
+            background: #ffffff;
+            border: 1px solid #cbd5e1;
+            padding: 3px 8px;
+            border-radius: 8px;
+            box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+            white-space: nowrap;
+        }
+
+        /* PROGNOSE-BOX */
+        .prognose-box {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 9px 14px;
+        }
+
+        .prog-label-wrap {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .prog-dot {
+            width: 11px;
+            height: 11px;
+            border-radius: 50%;
+            background-color: var(--green);
+        }
+
+        .prog-dot.dot-R {
+            background-color: var(--red);
+        }
+
+        .prog-label {
+            font-size: 1.15rem;
+            font-weight: 900;
+            color: var(--text-dark);
+        }
+
+        .prog-right {
+            text-align: right;
+            line-height: 1.15;
+        }
+
+        .prog-value {
+            font-size: 1.45rem;
+            font-weight: 900;
+            color: var(--text-dark);
+        }
+
+        .prog-method {
+            font-size: 0.68rem;
+            font-weight: 700;
+            color: #4b5563;
+        }
+
+        /* VERLAUF UNTERHALB DES 100dvh-BILDSCHIRMS */
+        #history-section {
+            width: 100%;
+            max-width: 480px;
+            margin: 0 auto;
+            padding: 16px 12px 40px 12px;
+        }
+
+        .history-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 10px;
+        }
+
+        .history-title {
+            font-size: 0.9rem;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: #d1d5db;
+        }
+
+        .history-actions {
+            display: flex;
+            gap: 8px;
+        }
+
+        .action-btn {
+            font-size: 0.74rem;
+            font-weight: 700;
+            padding: 6px 10px;
+            border-radius: 8px;
+            border: 1px solid var(--border-subtle);
+            background-color: var(--bg-card);
+            color: #e5e7eb;
+            cursor: pointer;
+        }
+
+        .action-btn.btn-danger {
+            background-color: rgba(239, 68, 68, 0.14);
+            border-color: rgba(239, 68, 68, 0.35);
+            color: #fca5a5;
+        }
+
+        .action-btn:disabled {
+            opacity: 0.35;
+            cursor: not-allowed;
+        }
+
+        .history-card {
+            background-color: var(--bg-card);
+            border: 1px solid var(--border-subtle);
+            border-radius: 14px;
+            overflow: hidden;
+        }
+
+        .filter-tabs {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            border-bottom: 1px solid var(--border-subtle);
+        }
+
+        .filter-tab {
+            padding: 9px 0;
+            font-size: 0.78rem;
+            font-weight: 800;
+            background: transparent;
+            border: none;
+            border-bottom: 2px solid transparent;
+            color: var(--text-muted);
+            cursor: pointer;
+        }
+
+        .filter-tab.active-ALL {
+            color: #ffffff;
+            border-bottom-color: #ffffff;
+        }
+
+        .filter-tab.active-L {
+            color: #6ee7b7;
+            border-bottom-color: var(--green);
+        }
+
+        .filter-tab.active-R {
+            color: #fca5a5;
+            border-bottom-color: var(--red);
+        }
+
+        .history-list {
+            max-height: 55vh;
+            overflow-y: auto;
+        }
+
+        .history-item {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 10px 12px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+        }
+
+        .history-item:last-child {
+            border-bottom: none;
+        }
+
+        .history-left {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .history-idx {
+            font-size: 0.7rem;
+            color: var(--text-muted);
+            min-width: 24px;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .history-dir {
+            font-size: 0.7rem;
+            font-weight: 900;
+            padding: 2px 6px;
+            border-radius: 6px;
+        }
+
+        .history-dir.dir-L {
+            background: rgba(16, 185, 129, 0.2);
+            color: #6ee7b7;
+            border: 1px solid rgba(16, 185, 129, 0.35);
+        }
+
+        .history-dir.dir-R {
+            background: rgba(239, 68, 68, 0.2);
+            color: #fca5a5;
+            border: 1px solid rgba(239, 68, 68, 0.35);
+        }
+
+        .history-coup {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            font-size: 0.88rem;
+            font-weight: 800;
+        }
+
+        .num-pill {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 24px;
+            height: 24px;
+            border-radius: 50%;
+            font-size: 0.72rem;
+            font-weight: 800;
+            color: #ffffff;
+            border: 1px solid rgba(255, 255, 255, 0.3);
+        }
+
+        .num-green { background-color: #059669; }
+        .num-red { background-color: #dc2626; }
+        .num-black { background-color: #111827; border-color: #6b7280; }
+
+        .history-delta {
+            color: var(--yellow);
+            font-weight: 900;
+            font-size: 0.95rem;
+        }
+
+        .history-time {
+            font-size: 0.68rem;
+            color: var(--text-muted);
+            font-variant-numeric: tabular-nums;
+        }
+
+        .history-empty {
+            padding: 28px 16px;
+            text-align: center;
+            font-size: 0.8rem;
+            color: var(--text-muted);
+        }
+
+        /* TOAST & MODAL (ohne alert/confirm) */
+        #toast {
+            position: fixed;
+            top: 72px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(17, 24, 39, 0.95);
+            color: #f9fafb;
+            border: 1px solid rgba(250, 204, 21, 0.5);
+            padding: 7px 14px;
+            border-radius: 999px;
+            font-size: 0.76rem;
+            font-weight: 700;
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.2s ease;
+            z-index: 40;
+            white-space: nowrap;
+            box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5);
+        }
+
+        #toast.show {
+            opacity: 1;
+        }
+
+        #reset-modal {
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.78);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            padding: 16px;
+            z-index: 50;
+        }
+
+        #reset-modal.open {
+            display: flex;
+        }
+
+        .modal-box {
+            background: var(--bg-card);
+            border: 1px solid var(--border-subtle);
+            border-radius: 16px;
+            padding: 20px;
+            width: 100%;
+            max-width: 320px;
+            text-align: center;
+        }
+
+        .modal-title {
+            font-size: 1rem;
+            font-weight: 800;
+            margin-bottom: 8px;
+        }
+
+        .modal-text {
+            font-size: 0.8rem;
+            color: var(--text-muted);
+            margin-bottom: 16px;
+        }
+
+        .modal-btns {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+        }
+
+        .modal-btn {
+            padding: 10px;
+            border-radius: 10px;
+            font-size: 0.82rem;
+            font-weight: 800;
+            border: none;
+            cursor: pointer;
+        }
+
+        .modal-cancel {
+            background: rgba(255, 255, 255, 0.12);
+            color: #ffffff;
+        }
+
+        .modal-confirm {
+            background: var(--red);
+            color: #ffffff;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Toast-Nachricht -->
+    <div id="toast"></div>
+
+    <!-- 1. HAUPTCONTAINER (Exakt 100dvh, kein Scrollen) -->
+    <div id="main-view">
+        <!-- HEADER -->
+        <header class="header">
+            <button id="btn-L" class="dir-btn active-L" type="button">
+                <span>L</span>
+                <span id="count-L" class="dir-count">0</span>
+            </button>
+            <button id="btn-R" class="dir-btn" type="button">
+                <span id="count-R" class="dir-count">0</span>
+                <span>R</span>
+            </button>
+        </header>
+
+        <!-- ROULETTE-RAD -->
+        <div class="wheel-container">
+            <div class="wheel-wrapper">
+                <svg id="roulette-svg" viewBox="0 0 360 360" aria-label="Interaktiver Roulette-Kessel"></svg>
+                <div class="center-display">
+                    <div id="center-badge" class="center-badge badge-L">Links (L)</div>
+                    <div id="center-mode" class="center-mode">KN3</div>
+                    <div id="center-kn3-info" class="center-kn3-info">KN3: –</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- UNTERER BEREICH: SETZTIPPS & PROGNOSE -->
+        <div class="bottom-stack">
+            <!-- SETZTIPPS-FELD -->
+            <div class="light-box">
+                <div class="bet-tips-header">
+                    <span class="bet-tips-title">Setztipps (max. 3 Jetons)</span>
+                    <span id="bet-tips-coverage" class="bet-tips-coverage">0/9</span>
+                </div>
+                <div id="bet-tips-content" class="bet-tips-content">
+                    <span class="bet-tips-placeholder">Setztipps: KN3 wählen (ab 3. Wurf)</span>
+                </div>
+            </div>
+
+            <!-- PROGNOSE-BOX -->
+            <div class="light-box prognose-box">
+                <div class="prog-label-wrap">
+                    <span id="prog-dot" class="prog-dot"></span>
+                    <span class="prog-label">Δ<sub>prog</sub> =</span>
+                </div>
+                <div class="prog-right">
+                    <div id="prog-value" class="prog-value">–</div>
+                    <div id="prog-method" class="prog-method">Sammle Daten (0/3)</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- VERLAUF (unterhalb des 100dvh-Startbildschirms) -->
+    <section id="history-section">
+        <div class="history-header">
+            <h2 class="history-title">Verlauf</h2>
+            <div class="history-actions">
+                <button id="btn-undo" class="action-btn" type="button">Rückgängig</button>
+                <button id="btn-clear" class="action-btn btn-danger" type="button">Alles löschen</button>
+            </div>
+        </div>
+        <div class="history-card">
+            <div class="filter-tabs">
+                <button id="tab-ALL" class="filter-tab active-ALL" type="button">Alle</button>
+                <button id="tab-L" class="filter-tab" type="button">L</button>
+                <button id="tab-R" class="filter-tab" type="button">R</button>
+            </div>
+            <div id="history-list" class="history-list">
+                <div class="history-empty">Noch keine Coups gespeichert.</div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Bestätigungs-Modal -->
+    <div id="reset-modal">
+        <div class="modal-box">
+            <div class="modal-title">Alles löschen?</div>
+            <div class="modal-text">Alle gespeicherten Würfe für Links (L) und Rechts (R) werden dauerhaft entfernt.</div>
+            <div class="modal-btns">
+                <button id="modal-cancel" class="modal-btn modal-cancel" type="button">Abbrechen</button>
+                <button id="modal-confirm" class="modal-btn modal-confirm" type="button">Löschen</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        (function () {
+            "use strict";
+
+            // Exakte europäische/französische Kesselanordnung im Uhrzeigersinn (0 auf 12 Uhr)
+            const WHEEL_CW = [
+                0, 32, 15, 19, 4, 21, 2, 25, 17, 34, 6, 27, 13, 36, 11, 30, 8, 23, 10,
+                5, 24, 16, 33, 1, 20, 14, 31, 9, 22, 18, 29, 7, 28, 12, 35, 3, 26
+            ];
+
+            const RED_NUMBERS = new Set([1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36]);
+            const STORAGE_KEY = "roulette_kessel_analyse_v3";
+
+            const state = {
+                direction: "L",       // 'L' = Links (CCW, dirSign = -1), 'R' = Rechts (CW, dirSign = +1)
+                step: "KN3",          // 'KN3' oder 'ZF'
+                selectedKN3: null,    // Zahl 0..36
+                historyFilter: "ALL", // 'ALL' | 'L' | 'R'
+                coups: []             // Neueste zuerst: { id, dir, kn3, zf, diff, delta, time }
+            };
+
+            let toastTimer = null;
+
+            // ---------- STORAGE ----------
+            function loadState() {
+                try {
+                    const raw = localStorage.getItem(STORAGE_KEY);
+                    if (!raw) return;
+                    const parsed = JSON.parse(raw);
+                    if (parsed && Array.isArray(parsed.coups)) {
+                        state.coups = parsed.coups;
+                    }
+                    if (parsed && (parsed.direction === "L" || parsed.direction === "R")) {
+                        state.direction = parsed.direction;
+                    }
+                } catch (err) {
+                    console.error("Fehler beim Laden:", err);
+                }
+            }
+
+            function saveState() {
+                try {
+                    localStorage.setItem(STORAGE_KEY, JSON.stringify({
+                        direction: state.direction,
+                        coups: state.coups
+                    }));
+                } catch (err) {
+                    console.error("Fehler beim Speichern:", err);
+                }
+            }
+
+            // ---------- HILFSFUNKTIONEN ----------
+            function getPocketFill(num) {
+                if (num === 0) return "#059669";
+                return RED_NUMBERS.has(num) ? "#dc2626" : "#18181b";
+            }
+
+            function getNumPillClass(num) {
+                if (num === 0) return "num-green";
+                return RED_NUMBERS.has(num) ? "num-red" : "num-black";
+            }
+
+            function showToast(msg) {
+                const el = document.getElementById("toast");
+                el.textContent = msg;
+                el.classList.add("show");
+                clearTimeout(toastTimer);
+                toastTimer = setTimeout(function () {
+                    el.classList.remove("show");
+                }, 1800);
+            }
+
+            // ---------- MATHEMATIK: ZENTRIERTE VIERTEL & BACKTESTING ----------
+            function calculateDelta(kn3, zf, dir) {
+                const kn3Idx = WHEEL_CW.indexOf(kn3);
+                const zfIdx = WHEEL_CW.indexOf(zf);
+                const dirSign = dir === "R" ? 1 : -1;
+                const diff = dirSign === 1
+                    ? (zfIdx - kn3Idx + 37) % 37
+                    : (kn3Idx - zfIdx + 37) % 37;
+                const delta = Math.round(diff / (37 / 4)) % 4;
+                return { diff: diff, delta: delta };
+            }
+
+            function calcMedian(values) {
+                const sorted = values.slice().sort(function (a, b) { return a - b; });
+                const mid = Math.floor(sorted.length / 2);
+                const raw = sorted.length % 2 === 0
+                    ? (sorted[mid - 1] + sorted[mid]) / 2
+                    : sorted[mid];
+                return Math.round(raw) % 4;
+            }
+
+            function calcMode(values) {
+                const counts = [0, 0, 0, 0];
+                for (let i = 0; i < values.length; i++) {
+                    counts[values[i]]++;
+                }
+                let maxCount = -1;
+                let mode = 0;
+                for (let i = values.length - 1; i >= 0; i--) {
+                    const v = values[i];
+                    if (counts[v] > maxCount) {
+                        maxCount = counts[v];
+                        mode = v;
+                    }
+                }
+                return mode;
+            }
+
+            function calcMean(values) {
+                let sum = 0;
+                for (let i = 0; i < values.length; i++) {
+                    sum += values[i];
+                }
+                return Math.round(sum / values.length) % 4;
+            }
+
+            function evaluateBestMetric(dir) {
+                // Chronologische Reihenfolge (älteste zuerst)
+                const deltas = state.coups
+                    .filter(function (c) { return c.dir === dir; })
+                    .map(function (c) { return c.delta; })
+                    .reverse();
+
+                const count = deltas.length;
+                if (count < 3) {
+                    return { prediction: null, method: null, hitRate: null, evaluated: 0, count: count };
+                }
+
+                const hits = { Median: 0, Modus: 0, Mittelwert: 0 };
+                let evaluated = 0;
+
+                for (let i = 3; i < count; i++) {
+                    const hist = deltas.slice(0, i);
+                    const actual = deltas[i];
+                    if (calcMedian(hist) === actual) hits.Median++;
+                    if (calcMode(hist) === actual) hits.Modus++;
+                    if (calcMean(hist) === actual) hits.Mittelwert++;
+                    evaluated++;
+                }
+
+                const currentPreds = {
+                    Median: calcMedian(deltas),
+                    Modus: calcMode(deltas),
+                    Mittelwert: calcMean(deltas)
+                };
+
+                const order = ["Median", "Modus", "Mittelwert"];
+                let bestMethod = "Median";
+                let bestHits = -1;
+
+                if (evaluated > 0) {
+                    for (let i = 0; i < order.length; i++) {
+                        const m = order[i];
+                        if (hits[m] > bestHits) {
+                            bestHits = hits[m];
+                            bestMethod = m;
+                        }
+                    }
+                }
+
+                const hitRate = evaluated > 0 ? Math.round((hits[bestMethod] / evaluated) * 100) : null;
+
+                return {
+                    prediction: currentPreds[bestMethod],
+                    method: bestMethod,
+                    hitRate: hitRate,
+                    evaluated: evaluated,
+                    count: count
+                };
+            }
+
+            // ---------- TABLEAU-OPTIMIERER (max. 3 Jetons) ----------
+            function buildTableauBets() {
+                const bets = [];
+
+                // Cheval (2er)
+                bets.push({ label: "Ch 0/1", nums: [0, 1] });
+                bets.push({ label: "Ch 0/2", nums: [0, 2] });
+                bets.push({ label: "Ch 0/3", nums: [0, 3] });
+                for (let r = 0; r < 12; r++) {
+                    const b = r * 3;
+                    bets.push({ label: "Ch " + (b + 1) + "/" + (b + 2), nums: [b + 1, b + 2] });
+                    bets.push({ label: "Ch " + (b + 2) + "/" + (b + 3), nums: [b + 2, b + 3] });
+                    if (r < 11) {
+                        bets.push({ label: "Ch " + (b + 1) + "/" + (b + 4), nums: [b + 1, b + 4] });
+                        bets.push({ label: "Ch " + (b + 2) + "/" + (b + 5), nums: [b + 2, b + 5] });
+                        bets.push({ label: "Ch " + (b + 3) + "/" + (b + 6), nums: [b + 3, b + 6] });
+                    }
+                }
+
+                // Transversale pleine (3er)
+                bets.push({ label: "Tr 0/1/2", nums: [0, 1, 2] });
+                bets.push({ label: "Tr 0/2/3", nums: [0, 2, 3] });
+                for (let r = 0; r < 12; r++) {
+                    const b = r * 3;
+                    bets.push({ label: "Tr " + (b + 1) + "-" + (b + 3), nums: [b + 1, b + 2, b + 3] });
+                }
+
+                // Carré (4er)
+                bets.push({ label: "Carré 0-3", nums: [0, 1, 2, 3] });
+                for (let r = 0; r < 11; r++) {
+                    const b = r * 3;
+                    bets.push({
+                        label: "Carré " + (b + 1) + "/" + (b + 2) + "/" + (b + 4) + "/" + (b + 5),
+                        nums: [b + 1, b + 2, b + 4, b + 5]
+                    });
+                    bets.push({
+                        label: "Carré " + (b + 2) + "/" + (b + 3) + "/" + (b + 5) + "/" + (b + 6),
+                        nums: [b + 2, b + 3, b + 5, b + 6]
+                    });
+                }
+
+                // Transversale simple (6er)
+                for (let r = 0; r < 11; r++) {
+                    const b = r * 3;
+                    bets.push({
+                        label: "TS " + (b + 1) + "-" + (b + 6),
+                        nums: [b + 1, b + 2, b + 3, b + 4, b + 5, b + 6]
+                    });
+                }
+
+                return bets;
+            }
+
+            const ALL_TABLEAU_BETS = buildTableauBets();
+
+            function getQuarterNumbers(kn3, dir, deltaProg) {
+                const kn3Idx = WHEEL_CW.indexOf(kn3);
+                const dirSign = dir === "R" ? 1 : -1;
+                const centerIdx = (kn3Idx + dirSign * Math.round((deltaProg * 37) / 4) + 37) % 37;
+                const nums = [];
+                for (let offset = -4; offset <= 4; offset++) {
+                    nums.push(WHEEL_CW[(centerIdx + offset + 37) % 37]);
+                }
+                return nums;
+            }
+
+            function findBestBets(targetNumbers) {
+                const targetSet = new Set(targetNumbers);
+
+                const candidates = ALL_TABLEAU_BETS.map(function (b) {
+                    let hits = 0;
+                    for (let i = 0; i < b.nums.length; i++) {
+                        if (targetSet.has(b.nums[i])) hits++;
+                    }
+                    return {
+                        label: b.label,
+                        nums: b.nums,
+                        hits: hits,
+                        miss: b.nums.length - hits,
+                        size: b.nums.length
+                    };
+                })
+                .filter(function (b) { return b.hits > 0; })
+                .sort(function (a, b) {
+                    return (b.hits - a.hits) || (a.miss - b.miss) || (a.size - b.size);
+                })
+                .slice(0, 22);
+
+                let best = { bets: [], hits: -1, miss: 999, chips: 999 };
+
+                function evalCombo(combo) {
+                    const union = new Set();
+                    for (let i = 0; i < combo.length; i++) {
+                        const arr = combo[i].nums;
+                        for (let j = 0; j < arr.length; j++) {
+                            union.add(arr[j]);
+                        }
+                    }
+                    let hits = 0;
+                    union.forEach(function (n) {
+                        if (targetSet.has(n)) hits++;
+                    });
+                    const miss = union.size - hits;
+                    const chips = combo.length;
+
+                    if (
+                        hits > best.hits ||
+                        (hits === best.hits && miss < best.miss) ||
+                        (hits === best.hits && miss === best.miss && chips < best.chips)
+                    ) {
+                        best = { bets: combo, hits: hits, miss: miss, chips: chips };
+                    }
+                }
+
+                const len = candidates.length;
+                for (let i = 0; i < len; i++) {
+                    evalCombo([candidates[i]]);
+                    for (let j = i + 1; j < len; j++) {
+                        evalCombo([candidates[i], candidates[j]]);
+                        for (let k = j + 1; k < len; k++) {
+                            evalCombo([candidates[i], candidates[j], candidates[k]]);
+                        }
+                    }
+                }
+
+                return best;
+            }
+
+            // ---------- SVG-ROULETTE-RAD ----------
+            function buildWheel() {
+                const svg = document.getElementById("roulette-svg");
+                const ns = "http://www.w3.org/2000/svg";
+                svg.innerHTML = "";
+
+                const cx = 180;
+                const cy = 180;
+                const rOuter = 172;
+                const rInner = 112;
+                const rText = 143;
+                const stepAngle = (2 * Math.PI) / 37;
+
+                // Äußerer Ring
+                const outerRing = document.createElementNS(ns, "circle");
+                outerRing.setAttribute("cx", cx);
+                outerRing.setAttribute("cy", cy);
+                outerRing.setAttribute("r", rOuter + 5);
+                outerRing.setAttribute("fill", "#0f172a");
+                outerRing.setAttribute("stroke", "rgba(255,255,255,0.16)");
+                outerRing.setAttribute("stroke-width", "2");
+                svg.appendChild(outerRing);
+
+                for (let idx = 0; idx < WHEEL_CW.length; idx++) {
+                    const num = WHEEL_CW[idx];
+                    const startAngle = -Math.PI / 2 + (idx - 0.5) * stepAngle;
+                    const endAngle = -Math.PI / 2 + (idx + 0.5) * stepAngle;
+                    const midAngle = (startAngle + endAngle) / 2;
+
+                    const x1o = cx + rOuter * Math.cos(startAngle);
+                    const y1o = cy + rOuter * Math.sin(startAngle);
+                    const x2o = cx + rOuter * Math.cos(endAngle);
+                    const y2o = cy + rOuter * Math.sin(endAngle);
+
+                    const x2i = cx + rInner * Math.cos(endAngle);
+                    const y2i = cy + rInner * Math.sin(endAngle);
+                    const x1i = cx + rInner * Math.cos(startAngle);
+                    const y1i = cy + rInner * Math.sin(startAngle);
+
+                    const d = "M " + x1o.toFixed(2) + " " + y1o.toFixed(2) +
+                              " A " + rOuter + " " + rOuter + " 0 0 1 " + x2o.toFixed(2) + " " + y2o.toFixed(2) +
+                              " L " + x2i.toFixed(2) + " " + y2i.toFixed(2) +
+                              " A " + rInner + " " + rInner + " 0 0 0 " + x1i.toFixed(2) + " " + y1i.toFixed(2) +
+                              " Z";
+
+                    const g = document.createElementNS(ns, "g");
+                    g.addEventListener("click", (function (n) {
+                        return function () { onPocketClick(n); };
+                    })(num));
+
+                    const path = document.createElementNS(ns, "path");
+                    path.setAttribute("d", d);
+                    path.setAttribute("fill", getPocketFill(num));
+                    path.setAttribute("stroke", "rgba(255,255,255,0.22)");
+                    path.setAttribute("stroke-width", "0.9");
+                    path.setAttribute("class", "wheel-slice");
+                    path.setAttribute("id", "slice-" + num);
+                    g.appendChild(path);
+
+                    const tx = cx + rText * Math.cos(midAngle);
+                    const ty = cy + rText * Math.sin(midAngle);
+                    const deg = (midAngle * 180) / Math.PI + 90;
+
+                    const text = document.createElementNS(ns, "text");
+                    text.setAttribute("x", tx.toFixed(2));
+                    text.setAttribute("y", ty.toFixed(2));
+                    text.setAttribute("fill", "#ffffff");
+                    text.setAttribute("font-size", "12.5");
+                    text.setAttribute("font-weight", "800");
+                    text.setAttribute("text-anchor", "middle");
+                    text.setAttribute("dominant-baseline", "central");
+                    text.setAttribute("transform", "rotate(" + deg.toFixed(2) + " " + tx.toFixed(2) + " " + ty.toFixed(2) + ")");
+                    text.style.pointerEvents = "none";
+                    text.textContent = String(num);
+                    g.appendChild(text);
+
+                    svg.appendChild(g);
+                }
+
+                // Innerer dunkler Kreis
+                const innerCircle = document.createElementNS(ns, "circle");
+                innerCircle.setAttribute("cx", cx);
+                innerCircle.setAttribute("cy", cy);
+                innerCircle.setAttribute("r", rInner - 2);
+                innerCircle.setAttribute("fill", "#111827");
+                innerCircle.setAttribute("stroke", "rgba(255,255,255,0.14)");
+                innerCircle.setAttribute("stroke-width", "1.5");
+                svg.appendChild(innerCircle);
+
+                // Overlay-Ebene für das gelbe Prognose-Viertel
+                const overlayGroup = document.createElementNS(ns, "g");
+                overlayGroup.setAttribute("id", "prediction-overlay");
+                overlayGroup.style.pointerEvents = "none";
+                svg.appendChild(overlayGroup);
+            }
+
+            function renderOverlay() {
+                const group = document.getElementById("prediction-overlay");
+                group.innerHTML = "";
+
+                if (state.step !== "ZF" || state.selectedKN3 === null) return;
+                const stats = evaluateBestMetric(state.direction);
+                if (stats.prediction === null) return;
+
+                const kn3Idx = WHEEL_CW.indexOf(state.selectedKN3);
+                const dirSign = state.direction === "R" ? 1 : -1;
+                const centerIdx = (kn3Idx + dirSign * Math.round((stats.prediction * 37) / 4) + 37) % 37;
+
+                const cx = 180;
+                const cy = 180;
+                const rOuter = 172;
+                const rInner = 112;
+                const stepAngle = (2 * Math.PI) / 37;
+                const centerAngle = -Math.PI / 2 + centerIdx * stepAngle;
+                const startAngle = centerAngle - Math.PI / 4; // -45°
+                const endAngle = centerAngle + Math.PI / 4;   // +45°
+
+                const x1o = cx + rOuter * Math.cos(startAngle);
+                const y1o = cy + rOuter * Math.sin(startAngle);
+                const x2o = cx + rOuter * Math.cos(endAngle);
+                const y2o = cy + rOuter * Math.sin(endAngle);
+
+                const x2i = cx + rInner * Math.cos(endAngle);
+                const y2i = cy + rInner * Math.sin(endAngle);
+                const x1i = cx + rInner * Math.cos(startAngle);
+                const y1i = cy + rInner * Math.sin(startAngle);
+
+                const d = "M " + x1o.toFixed(2) + " " + y1o.toFixed(2) +
+                          " A " + rOuter + " " + rOuter + " 0 0 1 " + x2o.toFixed(2) + " " + y2o.toFixed(2) +
+                          " L " + x2i.toFixed(2) + " " + y2i.toFixed(2) +
+                          " A " + rInner + " " + rInner + " 0 0 0 " + x1i.toFixed(2) + " " + y1i.toFixed(2) +
+                          " Z";
+
+                const ns = "http://www.w3.org/2000/svg";
+                const path = document.createElementNS(ns, "path");
+                path.setAttribute("d", d);
+                path.setAttribute("fill", "rgba(250, 204, 21, 0.38)");
+                path.setAttribute("stroke", "#facc15");
+                path.setAttribute("stroke-width", "2");
+                path.style.pointerEvents = "none";
+                group.appendChild(path);
+            }
+
+            // ---------- INTERAKTION ----------
+            function clearHighlights() {
+                for (let i = 0; i < WHEEL_CW.length; i++) {
+                    const el = document.getElementById("slice-" + WHEEL_CW[i]);
+                    if (el) el.classList.remove("selected-kn3");
+                }
+            }
+
+            function selectDirection(dir) {
+                state.direction = dir;
+                state.step = "KN3";
+                state.selectedKN3 = null;
+                clearHighlights();
+                saveState();
+                renderAll();
+            }
+
+            function onPocketClick(num) {
+                if (state.step === "KN3") {
+                    state.selectedKN3 = num;
+                    state.step = "ZF";
+                    clearHighlights();
+                    const el = document.getElementById("slice-" + num);
+                    if (el) el.classList.add("selected-kn3");
+                    renderAll();
+                } else {
+                    const kn3 = state.selectedKN3;
+                    const zf = num;
+                    const recordedDir = state.direction;
+                    const result = calculateDelta(kn3, zf, recordedDir);
+                    const timeStr = new Date().toLocaleTimeString("de-DE", {
+                        hour: "2-digit",
+                        minute: "2-digit",
+                        second: "2-digit"
+                    });
+
+                    state.coups.unshift({
+                        id: Date.now(),
+                        dir: recordedDir,
+                        kn3: kn3,
+                        zf: zf,
+                        diff: result.diff,
+                        delta: result.delta,
+                        time: timeStr
+                    });
+
+                    // Automatischer Richtungswechsel nach ZF
+                    state.direction = recordedDir === "L" ? "R" : "L";
+                    state.step = "KN3";
+                    state.selectedKN3 = null;
+                    clearHighlights();
+                    saveState();
+                    showToast(recordedDir + ": " + kn3 + " → " + zf + " = Δ" + result.delta + " • Weiter mit " + state.direction);
+                    renderAll();
+                }
+            }
+
+            // ---------- RENDERING ----------
+            function renderBetTips() {
+                const content = document.getElementById("bet-tips-content");
+                const cov = document.getElementById("bet-tips-coverage");
+
+                if (state.step !== "ZF" || state.selectedKN3 === null) {
+                    cov.classList.remove("visible");
+                    content.innerHTML = '<span class="bet-tips-placeholder">Setztipps: KN3 wählen (ab 3. Wurf)</span>';
+                    return;
+                }
+
+                const stats = evaluateBestMetric(state.direction);
+                if (stats.prediction === null) {
+                    cov.classList.remove("visible");
+                    content.innerHTML = '<span class="bet-tips-placeholder">Setztipps: KN3 wählen (ab 3. Wurf)</span>';
+                    return;
+                }
+
+                const targetNums = getQuarterNumbers(state.selectedKN3, state.direction, stats.prediction);
+                const best = findBestBets(targetNums);
+
+                cov.textContent = best.hits + "/" + targetNums.length;
+                cov.classList.add("visible");
+                content.innerHTML = best.bets.map(function (b) {
+                    return '<span class="bet-chip">' + b.label + '</span>';
+                }).join("");
+            }
+
+            function renderHistory() {
+                const filter = state.historyFilter;
+                ["ALL", "L", "R"].forEach(function (t) {
+                    const tab = document.getElementById("tab-" + t);
+                    tab.className = "filter-tab" + (t === filter ? " active-" + t : "");
+                });
+
+                const list = filter === "ALL"
+                    ? state.coups
+                    : state.coups.filter(function (c) { return c.dir === filter; });
+
+                const container = document.getElementById("history-list");
+                if (list.length === 0) {
+                    container.innerHTML = '<div class="history-empty">Noch keine Coups gespeichert.</div>';
+                    return;
+                }
+
+                container.innerHTML = list.map(function (c, idx) {
+                    const num = list.length - idx;
+                    const dirCls = c.dir === "L" ? "dir-L" : "dir-R";
+                    return (
+                        '<div class="history-item">' +
+                            '<div class="history-left">' +
+                                '<span class="history-idx">#' + num + '</span>' +
+                                '<span class="history-dir ' + dirCls + '">' + c.dir + '</span>' +
+                                '<div class="history-coup">' +
+                                    '<span class="num-pill ' + getNumPillClass(c.kn3) + '">' + c.kn3 + '</span>' +
+                                    '<span>→</span>' +
+                                    '<span class="num-pill ' + getNumPillClass(c.zf) + '">' + c.zf + '</span>' +
+                                    '<span>=</span>' +
+                                    '<span class="history-delta">' + c.delta + '</span>' +
+                                '</div>' +
+                            '</div>' +
+                            '<span class="history-time">' + c.time + '</span>' +
+                        '</div>'
+                    );
+                }).join("");
+            }
+
+            function renderAll() {
+                const btnL = document.getElementById("btn-L");
+                const btnR = document.getElementById("btn-R");
+                const countL = state.coups.filter(function (c) { return c.dir === "L"; }).length;
+                const countR = state.coups.filter(function (c) { return c.dir === "R"; }).length;
+
+                document.getElementById("count-L").textContent = String(countL);
+                document.getElementById("count-R").textContent = String(countR);
+
+                btnL.className = "dir-btn" + (state.direction === "L" ? " active-L" : "");
+                btnR.className = "dir-btn" + (state.direction === "R" ? " active-R" : "");
+
+                // Radmitte
+                const badge = document.getElementById("center-badge");
+                const mode = document.getElementById("center-mode");
+                const kn3Info = document.getElementById("center-kn3-info");
+
+                if (state.direction === "L") {
+                    badge.textContent = "Links (L)";
+                    badge.className = "center-badge badge-L";
+                } else {
+                    badge.textContent = "Rechts (R)";
+                    badge.className = "center-badge badge-R";
+                }
+
+                if (state.step === "KN3") {
+                    mode.textContent = "KN3";
+                    mode.className = "center-mode";
+                    kn3Info.classList.remove("visible");
+                } else {
+                    mode.textContent = "ZF";
+                    mode.className = "center-mode mode-zf";
+                    kn3Info.textContent = "KN3: " + state.selectedKN3;
+                    kn3Info.classList.add("visible");
+                }
+
+                // Prognose-Box
+                const stats = evaluateBestMetric(state.direction);
+                const progDot = document.getElementById("prog-dot");
+                const progValue = document.getElementById("prog-value");
+                const progMethod = document.getElementById("prog-method");
+
+                progDot.className = "prog-dot" + (state.direction === "R" ? " dot-R" : "");
+
+                if (stats.prediction === null) {
+                    progValue.textContent = "–";
+                    progMethod.textContent = "Sammle Daten (" + stats.count + "/3)";
+                } else {
+                    progValue.textContent = String(stats.prediction);
+                    progMethod.textContent = stats.hitRate !== null
+                        ? stats.method + " (" + stats.hitRate + " %)"
+                        : stats.method;
+                }
+
+                // Aktionsbuttons
+                document.getElementById("btn-undo").disabled = state.coups.length === 0;
+                document.getElementById("btn-clear").disabled = state.coups.length === 0;
+
+                renderOverlay();
+                renderBetTips();
+                renderHistory();
+            }
+
+            // ---------- EVENTS BINDEN ----------
+            function bindEvents() {
+                document.getElementById("btn-L").addEventListener("click", function () { selectDirection("L"); });
+                document.getElementById("btn-R").addEventListener("click", function () { selectDirection("R"); });
+
+                document.getElementById("tab-ALL").addEventListener("click", function () { state.historyFilter = "ALL"; renderHistory(); });
+                document.getElementById("tab-L").addEventListener("click", function () { state.historyFilter = "L"; renderHistory(); });
+                document.getElementById("tab-R").addEventListener("click", function () { state.historyFilter = "R"; renderHistory(); });
+
+                document.getElementById("btn-undo").addEventListener("click", function () {
+                    if (state.coups.length === 0) return;
+                    const removed = state.coups.shift();
+                    saveState();
+                    showToast("Rückgängig: " + removed.dir + " (" + removed.kn3 + " → " + removed.zf + ")");
+                    renderAll();
+                });
+
+                const modal = document.getElementById("reset-modal");
+                document.getElementById("btn-clear").addEventListener("click", function () {
+                    if (state.coups.length === 0) return;
+                    modal.classList.add("open");
+                });
+                document.getElementById("modal-cancel").addEventListener("click", function () {
+                    modal.classList.remove("open");
+                });
+                document.getElementById("modal-confirm").addEventListener("click", function () {
+                    state.coups = [];
+                    state.step = "KN3";
+                    state.selectedKN3 = null;
+                    clearHighlights();
+                    saveState();
+                    modal.classList.remove("open");
+                    renderAll();
+                });
+            }
+
+            window.onload = function () {
+                loadState();
+                buildWheel();
+                bindEvents();
+                renderAll();
+            };
+        })();
+    </script>
+</body>
+</html>
